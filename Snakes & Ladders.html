@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Snakes & Ladders</title>
+<meta name="claude:search" content="A playable Snakes and Ladders board game (Moksha Patam) where you race a computer opponent to square 100. A breadth-first search computes the shortest possible finish, shows hints, and powers a lucky-charm that picks the best roll. Painted saffron and indigo board with animated tokens.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rozha+One&family=Karla:wght@400;600;700&display=swap">
+<style>
+:root{--bg:#e6ebf2;--panel:#ffffff;--ink:#1b2340;--mute:#5a6486;--line:#cfd7e6;--c1:#f4c95d;--c2:#fbe4a6;--cell-ink:#5a3d08;--you:#d9381e;--bot:#1f4fd8;--accent:#1b2a6b;--accent-ink:#fff;--ladder:#7a4a1d;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1530;--panel:#1a2245;--ink:#eef0fa;--mute:#a4aed3;--line:#2e3a6c;--c1:#c58b2c;--c2:#dfb157;--cell-ink:#2b1c03;--accent:#f4c95d;--accent-ink:#1b2340;--ladder:#e0b27a;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0f1530;--panel:#1a2245;--ink:#eef0fa;--mute:#a4aed3;--line:#2e3a6c;--c1:#c58b2c;--c2:#dfb157;--cell-ink:#2b1c03;--accent:#f4c95d;--accent-ink:#1b2340;--ladder:#e0b27a;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:Karla,system-ui,sans-serif;line-height:1.45}
+.wrap{max-width:1100px;margin:0 auto;padding:20px 16px 32px;display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:24px;align-items:start}
+@media(max-width:860px){.wrap{grid-template-columns:1fr}}
+h1{font-family:'Rozha One',Georgia,serif;font-weight:400;font-size:clamp(28px,5vw,44px);margin:0 0 4px;letter-spacing:.2px}
+.sub{color:var(--mute);margin:0 0 14px;max-width:52ch}
+.board{position:relative;width:100%;aspect-ratio:1;border:4px solid var(--accent);border-radius:6px;overflow:hidden;background:var(--c2)}
+.grid{position:absolute;inset:0;display:grid;grid-template-columns:repeat(10,1fr);grid-template-rows:repeat(10,1fr)}
+.cell{font-size:clamp(8px,1.5vw,13px);font-weight:700;color:var(--cell-ink);padding:2px 4px;line-height:1}
+.cell.a{background:var(--c1)}.cell.b{background:var(--c2)}
+.cell.end{background:var(--accent);color:var(--accent-ink)}
+svg.over{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.tok{position:absolute;width:4.4%;aspect-ratio:1;border-radius:50%;transform:translate(-50%,-50%);border:2px solid #fff;box-shadow:0 2px 0 rgba(0,0,0,.35);transition:left .17s ease,top .17s ease;z-index:3}
+.tok.slow{transition:left .6s ease-in-out,top .6s ease-in-out}
+.tok.you{background:var(--you)}.tok.bot{background:var(--bot)}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px;display:grid;gap:14px}
+.players{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.pl{border:2px solid var(--line);border-radius:8px;padding:10px;position:relative}
+.pl.on{border-color:var(--accent)}
+.pl b{display:flex;align-items:center;gap:6px}
+.dot{width:12px;height:12px;border-radius:50%;display:inline-block}
+.pl small{display:block;color:var(--mute);margin-top:4px}
+.dice-row{display:flex;gap:12px;align-items:center}
+.dice{width:76px;height:76px;border-radius:14px;background:var(--accent);color:var(--accent-ink);font-family:'Rozha One',serif;font-size:44px;display:grid;place-items:center;flex:none}
+.dice.roll{animation:shake .5s}
+@keyframes shake{25%{transform:rotate(-12deg) scale(1.06)}75%{transform:rotate(12deg) scale(1.06)}}
+.btns{display:grid;gap:8px;flex:1}
+button{font:inherit;font-weight:700;border-radius:8px;border:2px solid var(--accent);padding:9px 12px;cursor:pointer;background:var(--accent);color:var(--accent-ink)}
+button.alt{background:transparent;color:var(--ink);border-color:var(--line)}
+button:disabled{opacity:.45;cursor:not-allowed}
+button:focus-visible{outline:3px solid var(--bot);outline-offset:2px}
+.hint{background:var(--bg);border-radius:8px;padding:10px 12px;font-size:15px}
+.log{list-style:none;margin:0;padding:0;font-size:14px;color:var(--mute);display:grid;gap:3px;min-height:80px}
+.log li:first-child{color:var(--ink);font-weight:600}
+.result{border:2px solid var(--accent);border-radius:8px;padding:12px;display:none}
+.result.show{display:block}
+.result h2{font-family:'Rozha One',serif;font-weight:400;margin:0 0 4px;font-size:26px}
+.stars{font-size:24px;letter-spacing:3px;color:#d99a12}
+@media (prefers-reduced-motion:reduce){.dice.roll{animation:none}.tok,.tok.slow{transition:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+ <main>
+  <h1>Snakes &amp; Ladders</h1>
+  <p class="sub">Race the computer to square 100. You need the exact number to finish. A search over the board tells you the shortest possible route.</p>
+  <div class="board" id="board"><div class="grid" id="grid"></div><svg class="over" id="svg" viewBox="0 0 100 100"></svg></div>
+ </main>
+ <aside class="panel">
+  <div class="players">
+   <div class="pl" id="p0"><b><span class="dot" style="background:var(--you)"></span>You</b><small id="i0"></small></div>
+   <div class="pl" id="p1"><b><span class="dot" style="background:var(--bot)"></span>Computer</b><small id="i1"></small></div>
+  </div>
+  <div class="dice-row">
+   <div class="dice" id="dice" aria-live="polite">–</div>
+   <div class="btns">
+    <button id="rollBtn">Roll dice</button>
+    <button id="charmBtn" class="alt">Lucky charm (2)</button>
+   </div>
+  </div>
+  <div class="hint" id="hint"></div>
+  <div class="result" id="result"><h2 id="rt"></h2><div class="stars" id="rs"></div><p id="rp" style="margin:6px 0 0"></p></div>
+  <ul class="log" id="log"></ul>
+  <button class="alt" id="newBtn">New board</button>
+ </aside>
+</div>
+<script>
+const N=10,T=100,$=id=>document.getElementById(id),sleep=ms=>new Promise(r=>setTimeout(r,ms));
+let board,pos,turn,busy,over,rolls,charms,st,par,best=null;
+try{best=+localStorage.getItem('snl-best')||null}catch(e){}
+
+function rc(s){let r=N-1-Math.floor((s-1)/N),c=(s-1)%N;if((N-1-r)%2===1)c=N-1-c;return[r,c]}
+function jump(s){const[r,c]=rc(s),v=board[r][c];return v!==-1?v:s}
+
+// BFS: fewest dice rolls from `start` to the last square (your algorithm, ported)
+function bfs(start){
+  if(start===T)return 0;
+  const q=[[start,0]],vis=new Array(T+1).fill(false);vis[start]=true;
+  while(q.length){
+    const[square,r]=q.shift();
+    if(square===T)return r;
+    for(let d=1;d<=6;d++){
+      let next=square+d;if(next>T)break;
+      const[row,col]=rc(next);if(board[row][col]!==-1)next=board[row][col];
+      if(!vis[next]){vis[next]=true;q.push([next,r+1])}
+    }
+  }
+  return -1;
+}
+function bestRoll(s){
+  let bd=1,bv=1e9;
+  for(let d=1;d<=6;d++){if(s+d>T)break;const v=bfs(jump(s+d));if(v>=0&&v<bv){bv=v;bd=d}}
+  return[bd,bv];
+}
+
+function gen(){
+  do{
+    board=Array.from({length:N},()=>Array(N).fill(-1));
+    const used=new Set([1,T]);
+    const pick=(type)=>{
+      for(let t=0;t<200;t++){
+        const a=2+Math.floor(Math.random()*98),b=2+Math.floor(Math.random()*98);
+        const lo=Math.min(a,b),hi=Math.max(a,b);
+        if(hi-lo<12||used.has(lo)||used.has(hi))continue;
+        used.add(lo);used.add(hi);
+        const[r,c]=rc(type==='L'?lo:hi);board[r][c]=type==='L'?hi:lo;return;
+      }
+    };
+    for(let i=0;i<8;i++)pick('L');
+    for(let i=0;i<8;i++)pick('S');
+    par=bfs(1);
+  }while(par<7);
+}
+
+function draw(){
+  const g=$('grid');g.innerHTML='';
+  for(let r=0;r<N;r++)for(let c=0;c<N;c++){
+    const rb=N-1-r,col=rb%2===1?N-1-c:c,s=rb*N+col+1;
+    const d=document.createElement('div');
+    d.className='cell '+(s===T?'end':(r+c)%2?'a':'b');
+    d.textContent=s===T?'100 Moksha':s;g.appendChild(d);
+  }
+  const svg=$('svg');let h='';
+  const pt=s=>{const[r,c]=rc(s);return[c*10+5,r*10+5]};
+  let si=0;
+  for(let s=1;s<=T;s++){
+    const[r,c]=rc(s),v=board[r][c];if(v===-1)continue;
+    const[x1,y1]=pt(s),[x2,y2]=pt(v),dx=x2-x1,dy=y2-y1,L=Math.hypot(dx,dy),px=-dy/L,py=dx/L;
+    if(v>s){
+      const o=1.1;let rungs='';
+      for(let t=2.5;t<L-1;t+=2.6){const k=t/L;rungs+=`<line x1="${x1+dx*k+px*o}" y1="${y1+dy*k+py*o}" x2="${x1+dx*k-px*o}" y2="${y1+dy*k-py*o}"/>`}
+      h+=`<g stroke="var(--ladder)" stroke-linecap="round"><line stroke-width=".8" x1="${x1+px*o}" y1="${y1+py*o}" x2="${x2+px*o}" y2="${y2+py*o}"/><line stroke-width=".8" x1="${x1-px*o}" y1="${y1-py*o}" x2="${x2-px*o}" y2="${y2-py*o}"/><g stroke-width=".55">${rungs}</g></g>`;
+    }else{
+      // head at square s (high), tail at v (low)
+      const a=Math.min(5,L/5),col=['#2f8f5b','#c2412d','#6a3fb5','#1b8a8f'][si++%4];
+      const d=`M${x1} ${y1} C${x1+dx*.33+px*a} ${y1+dy*.33+py*a},${x1+dx*.66-px*a} ${y1+dy*.66-py*a},${x2} ${y2}`;
+      h+=`<path d="${d}" fill="none" stroke="${col}" stroke-width="2.4" stroke-linecap="round"/><path d="${d}" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width=".6" stroke-dasharray="1 1.6" stroke-linecap="round"/><circle cx="${x1}" cy="${y1}" r="2.1" fill="${col}"/><circle cx="${x1-.7}" cy="${y1-.6}" r=".5" fill="#fff"/><circle cx="${x1+.7}" cy="${y1-.6}" r=".5" fill="#fff"/>`;
+    }
+  }
+  svg.innerHTML=h;
+  document.querySelectorAll('.tok').forEach(t=>t.remove());
+  ['you','bot'].forEach((k,i)=>{const t=document.createElement('div');t.className='tok '+k;t.id='t'+i;$('board').appendChild(t)});
+}
+
+function place(slow){
+  for(let p=0;p<2;p++){
+    const t=$('t'+p),[r,c]=rc(pos[p]),off=pos[0]===pos[1]?(p?1.4:-1.4):0;
+    t.classList.toggle('slow',!!slow);
+    t.style.left=(c*10+5+off)+'%';t.style.top=(r*10+5)+'%';
+    $('i'+p).textContent=`Square ${pos[p]} · ${rolls[p]} rolls · ${st[p].l} ladders · ${st[p].s} snakes`;
+    $('p'+p).classList.toggle('on',turn===p&&!over);
+  }
+  const[bd,bv]=bestRoll(pos[0]);
+  $('hint').innerHTML=pos[0]===T?'You made it.':`Shortest finish from square ${pos[0]}: <b>${bv} rolls</b>. Best number to roll next: <b>${bd}</b>.`+(best?` Your record: ${best} rolls.`:'');
+  $('rollBtn').disabled=busy||over||turn!==0;
+  $('charmBtn').disabled=busy||over||turn!==0||charms<1;
+  $('charmBtn').textContent=`Lucky charm (${charms})`;
+}
+function log(m){const li=document.createElement('li');li.textContent=m;$('log').prepend(li);while($('log').children.length>5)$('log').lastChild.remove()}
+
+async function play(forced){
+  if(busy||over)return;busy=true;place();
+  const dice=$('dice');let d=forced;
+  if(!d){dice.classList.add('roll');
+    for(let i=0;i<6;i++){dice.textContent=1+Math.floor(Math.random()*6);await sleep(70)}
+    dice.classList.remove('roll');d=1+Math.floor(Math.random()*6)}
+  dice.textContent=d;rolls[turn]++;
+  const name=turn?'Computer':'You',p=turn;
+  if(pos[p]+d>T){log(`${name} rolled ${d}: too high, needs an exact roll.`)}
+  else{
+    for(let i=0;i<d;i++){pos[p]++;place();await sleep(170)}
+    const j=jump(pos[p]);
+    if(j!==pos[p]){
+      const up=j>pos[p];up?st[p].l++:st[p].s++;
+      log(`${name} ${up?'climbed a ladder':'got bitten by a snake'}: ${pos[p]} to ${j}.`);
+      await sleep(250);pos[p]=j;place(true);await sleep(650);
+    }else log(`${name} rolled ${d} and moved to ${pos[p]}.`);
+    if(pos[p]===T){finish(p);return}
+  }
+  turn=1-turn;busy=false;place();
+  if(turn===1)setTimeout(()=>play(),700);
+}
+
+function finish(p){
+  over=true;busy=false;place();
+  const r=rolls[p],won=p===0;
+  $('result').classList.add('show');
+  $('rt').textContent=won?'You win!':'Computer wins';
+  const stars=r<=par+3?3:r<=par*2?2:1;
+  $('rs').textContent='★'.repeat(stars)+'☆'.repeat(3-stars);
+  let extra='';
+  if(won&&(!best||r<best)){best=r;try{localStorage.setItem('snl-best',r)}catch(e){}extra=' New personal best.'}
+  $('rp').textContent=`${won?'You':'The computer'} finished in ${r} rolls. The shortest possible on this board is ${par}.${extra}`;
+}
+
+function start(){
+  gen();pos=[1,1];turn=0;busy=false;over=false;rolls=[0,0];charms=2;st=[{l:0,s:0},{l:0,s:0}];
+  $('result').classList.remove('show');$('dice').textContent='–';$('log').innerHTML='';
+  draw();place();log(`New board. Shortest path is ${par} rolls. Roll to begin.`);
+}
+$('rollBtn').onclick=()=>play();
+$('charmBtn').onclick=()=>{if(busy||over||turn||charms<1)return;charms--;const[d]=bestRoll(pos[0]);log(`Lucky charm used: the best roll was ${d}.`);play(d)};
+$('newBtn').onclick=start;
+start();
+</script>
+</body>
+</html>
